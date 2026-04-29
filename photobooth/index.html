@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>🌈 어린이날 2x2 격자 포토부스</title>
+  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+  <style>
+    :root { --main-color: #ff6b81; --bg-color: #fff9f9; }
+    body { font-family: 'Jua', sans-serif; background-color: var(--bg-color); display: flex; flex-direction: column; align-items: center; margin: 0; padding: 10px; overflow-x: hidden; }
+    h1 { color: var(--main-color); margin: 10px 0; font-size: 1.8rem; text-shadow: 1px 1px white; }
+    
+    /* 화면 구성 */
+    #booth-area { position: relative; display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 500px; }
+    
+    /* [수정] 미리보기 영역 디자인 및 격자 추가 */
+    #video-container { 
+      position: relative; 
+      width: 100%; 
+      padding-top: 133.33%; /* 3:4 비율 유지 */
+      border-radius: 15px; 
+      overflow: hidden; 
+      background: #000; 
+      border: 8px solid white; 
+      box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+      margin-bottom: 15px;
+    }
+    video { 
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+      object-fit: cover; transform: scaleX(-1); /* 거울 모드 */
+      z-index: 1;
+    }
+    /* [신규] 미리보기 위에 그리는 격자 선 */
+    #preview-grid {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      z-index: 2; pointer-events: none; /* 클릭 방지 */
+    }
+    .grid-line-v { position: absolute; top: 0; left: 50%; width: 2px; height: 100%; background: rgba(255,255,255,0.5); transform: translateX(-50%); }
+    .grid-line-h { position: absolute; top: 50%; left: 0; width: 100%; height: 2px; background: rgba(255,255,255,0.5); transform: translateY(-50%); }
+
+    /* 결과물 캔버스 */
+    canvas { display: none; } /* 촬영 중에만 잠깐 쓰고 숨김 */
+
+    /* 컨트롤 영역 */
+    .controls { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 10px; }
+    input { padding: 15px; border-radius: 12px; border: 3px solid var(--main-color); font-family: 'Jua'; font-size: 18px; text-align: center; outline: none; }
+    
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    button { padding: 12px; border: none; border-radius: 12px; cursor: pointer; font-family: 'Jua'; font-size: 15px; transition: 0.2s; box-shadow: 0 4px 0 rgba(0,0,0,0.1); }
+    .btn-mode { background-color: #48dbfb; color: white; }
+    .btn-mode.active { background-color: #0abde3; box-shadow: inset 0 4px 4px rgba(0,0,0,0.2); }
+    .btn-theme { background-color: #ffd32a; color: #3d3d3d; }
+    .btn-theme.active { background-color: #f1c40f; box-shadow: inset 0 4px 4px rgba(0,0,0,0.2); }
+    .btn-start { background-color: var(--main-color); color: white; font-size: 20px; padding: 18px; grid-column: span 2; margin-top: 10px; }
+    
+    /* 카운트다운 및 플래시 */
+    #status { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; font-size: 80px; z-index: 10; text-shadow: 0 0 10px rgba(0,0,0,0.5); display: none; }
+    #flash { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: white; z-index: 100; display: none; opacity: 0; animation: flash-anim 0.5s ease-out; }
+    @keyframes flash-anim { 0% { opacity: 1; } 100% { opacity: 0; } }
+    
+    /* 결과 모달 */
+    #resultModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); flex-direction: column; align-items: center; justify-content: center; z-index: 200; overflow-y: auto; padding: 20px 0; }
+    #finalImage { max-width: 90%; border: 10px solid white; border-radius: 5px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+    .modal-btns { margin-top: 25px; display: flex; flex-direction: column; gap: 12px; width: 80%; max-width: 300px; }
+  </style>
+</head>
+<body>
+
+  <h1>📸 꾹쌤의 격자 포토부스 📸</h1>
+
+  <div id="booth-area">
+    <div id="video-container">
+      <div id="status">3</div>
+      <div id="preview-grid">
+        <div class="grid-line-v"></div>
+        <div class="grid-line-h"></div>
+      </div>
+      <video id="video" autoplay playsinline muted></video>
+    </div>
+  </div>
+
+  <div class="controls">
+    <input type="text" id="userName" placeholder="이름을 입력해주세요 (최대 8자)" maxlength="8">
+
+    <div class="btn-grid">
+      <button id="btn-v" class="btn-mode active" onclick="setOrientation('v')">📱 세로형 인생네컷</button>
+      <button id="btn-h" class="btn-mode" onclick="setOrientation('h')">📺 가로형 격자사진</button>
+      <button class="btn-theme" onclick="setTheme(1)">🎡 놀이기구</button>
+      <button class="btn-theme" onclick="setTheme(2)">😋 음식&간식</button>
+      <button class="btn-theme" onclick="setTheme(3)">💖 사랑이모지</button>
+      <button class="btn-theme" onclick="setTheme(4)">🌿 꽃과식물</button>
+      <button id="startBtn" class="btn-start" onclick="startSequence()">🚀 사진 촬영 시작! (4컷)</button>
+    </div>
+  </div>
+
+  <div id="resultModal">
+    <h2 style="color:white; margin-bottom: 20px;">우와! 멋진 사진이네요! 😍</h2>
+    <img id="finalImage" src="">
+    <div class="modal-btns">
+      <button onclick="downloadImage()" style="background:#4cd137; color:white; font-size:22px; padding:18px;">💾 내 휴대폰에 저장</button>
+      <button onclick="location.reload()" style="background:#ff4757; color:white;">다시 찍기 (데이터 삭제)</button>
+    </div>
+  </div>
+  
+  <div id="flash"></div>
+  <audio id="shutterSound" src="https://cdn.pixabay.com/audio/2022/03/19/audio_af25625b09.mp3" preload="auto"></audio>
+
+<script>
+  const video = document.getElementById('video');
+  const statusLabel = document.getElementById('status');
+  const flash = document.getElementById('flash');
+  const shutterSound = document.getElementById('shutterSound');
+  const userNameInput = document.getElementById('userName');
+  
+  // 캔버스 생성 (내부 저장용)
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  
+  let orientation = 'v'; // 'v': 세로, 'h': 가로
+  let currentTheme = 1;
+  const themes = {
+    1: { color: '#ffb7b2', icons: ['🎡','🎠','🎈','🎪','🎢','🎟️','🍿','🥨'] },
+    2: { color: '#ffd32a', icons: ['🍕','🍗','🍔','🍩','🍦','🍭','🥤','🍰'] },
+    3: { color: '#ff9aa2', icons: ['💖','🥰','😍','✨','❤️','🍀','🌟','🎉'] },
+    4: { color: '#baffc9', icons: ['🌸','🌷','🌳','🌿','🌻','🍃','🌵','🍀'] }
+  };
+
+  async function startCamera() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 960 } }, 
+        audio: false 
+      });
+      video.srcObject = stream;
+      video.play();
+    } catch (err) {
+      alert("카메라 권한을 허용해주세요!\n(주소창 옆 자물쇠 아이콘을 확인하세요)");
+    }
+  }
+
+  function setOrientation(mode) {
+    orientation = mode;
+    // 버튼 스타일 업데이트
+    document.getElementById('btn-v').classList.toggle('active', mode === 'v');
+    document.getElementById('btn-h').classList.toggle('active', mode === 'h');
+    
+    // 미리보기 비율 조정
+    const container = document.getElementById('video-container');
+    container.style.paddingTop = mode === 'v' ? '133.33%' : '75%';
+  }
+
+  function setTheme(id) {
+    currentTheme = id;
+    // 테마 버튼 시각적 효과 (간단구현)
+    const btns = document.querySelectorAll('.btn-theme');
+    btns.forEach((btn, idx) => btn.classList.toggle('active', idx === id-1));
+  }
+
+  // 격자 및 프레임 그리기 (캔버스용)
+  function drawFinalFrame(finalCanvas) {
+    const fCtx = finalCanvas.getContext('2d');
+    const theme = themes[currentTheme];
+    const w = finalCanvas.width;
+    const h = finalCanvas.height;
+
+    // 배경 테두리
+    fCtx.strokeStyle = theme.color;
+    fCtx.lineWidth = w * 0.05; // 너비의 5% 굵기
+    fCtx.strokeRect(0, 0, w, h);
+
+    // 아이콘 배치
+    fCtx.font = `${w * 0.1}px Arial`;
+    fCtx.textAlign = "center";
+    fCtx.textBaseline = "middle";
+    const pos = [[w*0.1, h*0.1], [w*0.5, h*0.08], [w*0.9, h*0.1], [w*0.08, h*0.5], [w*0.92, h*0.5], [w*0.1, h*0.9], [w*0.5, h*0.92], [w*0.9, h*0.9]];
+    theme.icons.forEach((icon, i) => fCtx.fillText(icon, pos[i][0], pos[i][1]));
+
+    // 이름 그리기
+    const name = userNameInput.value || "어린이날 축하해!";
+    fCtx.font = `bold ${w * 0.05}px 'Jua'`;
+    fCtx.fillStyle = "#333";
+    fCtx.fillText(name, w/2, h - (w*0.04));
+  }
+
+  // 4번 연속 촬영 시퀀스
+  async function startSequence() {
+    const startBtn = document.getElementById('startBtn');
+    startBtn.disabled = true;
+    startBtn.innerText = "촬영 중입니다...";
+    userNameInput.disabled = true;
+
+    // 최종 캔버스 설정
+    const finalCanvas = document.createElement('canvas');
+    if(orientation === 'v') { finalCanvas.width = 1000; finalCanvas.height = 1500; } 
+    else { finalCanvas.width = 1500; finalCanvas.height = 1000; }
+    const fCtx = finalCanvas.getContext('2d');
+    fCtx.fillStyle = "white";
+    fCtx.fillRect(0, 0, finalCanvas.width, finalCanvas.height);
+
+    // 사진 위치 및 크기 계산
+    const margin = finalCanvas.width * 0.08;
+    const gap = finalCanvas.width * 0.02;
+    const photoW = (finalCanvas.width - (margin * 2) - gap) / 2;
+    const photoH = (finalCanvas.height - (margin * 2) - gap - (finalCanvas.height*0.05)) / 2;
+
+    const positions = [
+      {x: margin, y: margin}, {x: margin + photoW + gap, y: margin},
+      {x: margin, y: margin + photoH + gap}, {x: margin + photoW + gap, y: margin + photoH + gap}
+    ];
+
+    for (let i = 0; i < 4; i++) {
+      // [수정] 카운트다운을 더 천천히 (1초 간격)
+      statusLabel.style.display = 'block';
+      for (let j = 3; j > 0; j--) {
+        statusLabel.innerText = j;
+        await new Promise(r => setTimeout(r, 1000)); // 0.8초 -> 1초로 변경
+      }
+      statusLabel.style.display = 'none';
+
+      // [신규] 플래시 및 소리
+      flash.style.display = 'block';
+      shutterSound.play().catch(()=>{}); // 소리 재생 (브라우저 차단 대비)
+      setTimeout(() => flash.style.display = 'none', 100);
+
+      // 한 장 찰칵 (좌우 반전 처리)
+      fCtx.save();
+      fCtx.translate(positions[i].x + photoW, positions[i].y);
+      fCtx.scale(-1, 1);
+      fCtx.drawImage(video, 0, 0, photoW, photoH);
+      fCtx.restore();
+      
+      // 다음 촬영까지 잠깐 대기 (포즈 잡을 시간)
+      await new Promise(r => setTimeout(r, 1000));
+    }
+
+    // 프레임 입히기
+    drawFinalFrame(finalCanvas);
+
+    // 결과 보여주기
+    document.getElementById('finalImage').src = finalCanvas.toDataURL('image/png');
+    document.getElementById('resultModal').style.display = 'flex';
+    document.getElementById('resultModal').scrollTop = 0; // 팝업 맨 위로
+  }
+
+  function downloadImage() {
+    const finalImg = document.getElementById('finalImage');
+    const link = document.createElement('a');
+    link.download = `어린이날_${userNameInput.value || '사진'}_네컷.png`;
+    link.href = finalImg.src;
+    link.click();
+    setTimeout(() => {
+      alert("사진이 저장되었습니다! 보안을 위해 모든 데이터는 삭제됩니다.");
+      location.reload(); // 즉시 초기화
+    }, 500);
+  }
+
+  // 시작!
+  startCamera();
+</script>
+</body>
+</html>
